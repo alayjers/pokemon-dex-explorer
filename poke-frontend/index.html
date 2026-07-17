@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pokédex Explorer</title>
+  <!-- Load Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen">
+
+  <!-- Navbar -->
+  <header class="bg-slate-800 border-b border-slate-700 py-4 px-6 mb-8 shadow-md">
+    <div class="max-w-6xl mx-auto flex justify-between items-center">
+      <h1 class="text-2xl font-bold text-yellow-400 tracking-wider">Pokédex</h1>
+      <span class="text-sm bg-slate-700 text-yellow-400 px-3 py-1 rounded-full font-semibold">PostgreSQL & Node Powered</span>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 pb-12">
+    <!-- View Switcher Tabs -->
+    <div class="flex gap-4 mb-8 border-b border-slate-700 pb-4">
+      <button id="tab-all" onclick="switchTab('all')" class="text-lg font-bold px-4 py-2 border-b-2 border-yellow-500 text-yellow-400 transition-all">
+        All Pokémon
+      </button>
+      <button id="tab-favs" onclick="switchTab('favorites')" class="text-lg font-bold px-4 py-2 border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition-all">
+        My Favorites ❤️
+      </button>
+    </div>
+
+    <!-- Controls Area (Only visible on All Pokémon tab) -->
+    <div id="controls-area" class="flex flex-wrap gap-4 items-center justify-between mb-8 bg-slate-800 p-4 rounded-xl border border-slate-700">
+      <div class="text-slate-400 text-sm">Showing the first <span class="text-yellow-400 font-bold">20</span> Pokémon</div>
+      <button onclick="fetchPokemon()" class="bg-yellow-500 hover:bg-yellow-400 text-slate-950 font-bold py-2 px-5 rounded-lg shadow-lg hover:shadow-yellow-500/20 transition-all duration-200">
+        Load / Refresh
+      </button>
+    </div>
+
+    <!-- Pokémon Grid Container -->
+    <div id="pokemon-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+      <div class="col-span-full text-center py-12 text-slate-400">
+        Click "Load / Refresh" or switch tabs to explore!
+      </div>
+    </div>
+  </main>
+
+  <!-- Frontend Logic -->
+  <script>
+    const BACKEND_URL = 'http://localhost:5000/api';
+    let currentTab = 'all';
+
+    // Switch between "All" and "Favorites" tabs
+    function switchTab(tab) {
+      currentTab = tab;
+      const tabAll = document.getElementById('tab-all');
+      const tabFavs = document.getElementById('tab-favs');
+      const controls = document.getElementById('controls-area');
+
+      if (tab === 'all') {
+        tabAll.className = "text-lg font-bold px-4 py-2 border-b-2 border-yellow-500 text-yellow-400 transition-all";
+        tabFavs.className = "text-lg font-bold px-4 py-2 border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition-all";
+        controls.classList.remove('hidden');
+        fetchPokemon();
+      } else {
+        tabAll.className = "text-lg font-bold px-4 py-2 border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition-all";
+        tabFavs.className = "text-lg font-bold px-4 py-2 border-b-2 border-yellow-500 text-yellow-400 transition-all";
+        controls.classList.add('hidden');
+        fetchFavorites();
+      }
+    }
+
+    // 1. FETCH ALL POKEMON FROM BACKEND (WHICH CALLS POKEAPI)
+    async function fetchPokemon() {
+      const grid = document.getElementById('pokemon-grid');
+      grid.innerHTML = '<div class="col-span-full text-center py-12 text-yellow-400 font-semibold">Hunting for wild Pokémon...</div>';
+
+      try {
+        const response = await fetch(`${BACKEND_URL}/pokemon`);
+        const data = await response.json();
+        
+        grid.innerHTML = '';
+        data.results.forEach(pokemon => {
+          grid.innerHTML += createPokemonCard(pokemon.id, pokemon.name, pokemon.image, false);
+        });
+      } catch (error) {
+        grid.innerHTML = `<div class="col-span-full text-center py-12 text-red-400">Error connecting to the Node.js Backend: ${error.message}</div>`;
+      }
+    }
+
+    // 2. FETCH SAVED FAVORITES FROM BACKEND (WHICH CALLS POSTGRESQL)
+    async function fetchFavorites() {
+      const grid = document.getElementById('pokemon-grid');
+      grid.innerHTML = '<div class="col-span-full text-center py-12 text-yellow-400 font-semibold">Loading your favorites...</div>';
+
+      try {
+        const response = await fetch(`${BACKEND_URL}/favorites`);
+        const favorites = await response.json();
+        
+        grid.innerHTML = '';
+        if (favorites.length === 0) {
+          grid.innerHTML = '<div class="col-span-full text-center py-12 text-slate-400">No favorites saved yet. Go give some love to a Pokémon!</div>';
+          return;
+        }
+
+        favorites.forEach(fav => {
+          // Use our card creator but mark it as favorited
+          grid.innerHTML += createPokemonCard(fav.pokemon_id, fav.name, fav.image_url, true);
+        });
+      } catch (error) {
+        grid.innerHTML = `<div class="col-span-full text-center py-12 text-red-400">Error loading favorites: ${error.message}</div>`;
+      }
+    }
+
+    // Helper to generate a clean HTML card
+    function createPokemonCard(id, name, image, isFavorited) {
+      return `
+        <div class="bg-slate-800 border border-slate-700 hover:border-yellow-500/50 rounded-2xl p-5 flex flex-col items-center text-center transition-all duration-300 hover:-translate-y-1 hover:shadow-xl group">
+          <span class="self-start text-xs bg-slate-900 text-slate-400 px-2 py-1 rounded-md mb-2">#${String(id).padStart(3, '0')}</span>
+          <img src="${image}" alt="${name}" class="w-32 h-32 object-contain mb-4 transform group-hover:scale-110 transition-transform duration-300" />
+          <h3 class="capitalize text-lg font-bold text-slate-100 group-hover:text-yellow-400 transition-colors">${name}</h3>
+          
+          ${isFavorited ? `
+            <span class="mt-4 text-xs font-semibold bg-rose-500/20 text-rose-400 px-3 py-1 rounded-full border border-rose-500/30">
+              ❤️ Saved to DB
+            </span>
+          ` : `
+            <button onclick="addToFavorites(${id}, '${name}', '${image}')" class="mt-4 w-full bg-slate-700 hover:bg-yellow-500 hover:text-slate-950 text-slate-300 font-semibold py-1.5 px-3 rounded-lg text-sm transition-all">
+              ❤ Favorite
+            </button>
+          `}
+        </div>
+      `;
+    }
+
+    // 3. SEND POST REQUEST TO BACKEND TO SAVE TO POSTGRESQL
+    async function addToFavorites(id, name, imageUrl) {
+      try {
+        const response = await fetch(`${BACKEND_URL}/favorites`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pokemon_id: id, name, image_url: imageUrl })
+        });
+
+        const data = await response.json();
+        alert(data.message);
+      } catch (error) {
+        console.error("Error saving favorite:", error);
+        alert("Could not save to favorites.");
+      }
+    }
+
+    // Auto-load all pokemon on first visit
+    fetchPokemon();
+  </script>
+</body>
+</html>
